@@ -74,7 +74,7 @@ The map is per platform because `@maplibre/maplibre-react-native` has no web bui
 | Map | MapLibre GL with OpenFreeMap tiles | No view limit, but no uptime promise |
 | Hexagons | `h3-js` | |
 | Login, data, photos | Supabase | 1 GB of photos; pauses after a week idle; no automatic backups |
-| Hosting | Cloudflare Pages | 500 builds a month |
+| Hosting | GitHub Pages, updated by every push to `main` | 100 GB of traffic a month, and not for running a business |
 | Usage and crashes | PostHog | 1 million events a month |
 
 Photos move to Cloudflare R2 (10 GB free) when Supabase's 1 GB gets close.

@@ -11,6 +11,9 @@
     "plugins": [
       "expo-font"
     ],
+    "experiments": {
+      "baseUrl": "/cleanup"
+    },
     "web": {
       "favicon": "./assets/favicon.png",
       "description": "See where trash is piling up near you and join a cleanup drive."

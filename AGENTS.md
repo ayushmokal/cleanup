@@ -2,6 +2,8 @@ This is an Expo/React Native app, web first, with phone apps to follow. Design a
 
 One screen, no router yet. Add Expo Router when a drive needs its own shareable link. There is no linter; check with `npm test` and `npm run typecheck`.
 
+The repo is public, and every push to `main` goes live at https://ayushmokal.github.io/cleanup/ (`.github/workflows/live.yml`). The site sits under `/cleanup/`, so never link to a file with a path that starts at `/`.
+
 ## Expo has changed — do not trust your training data
 
 Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo SDK, Expo Services, or React Native API:

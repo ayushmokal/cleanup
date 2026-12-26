@@ -18,7 +18,8 @@ import { centerOf, toGeoJSON, type Spot } from './heat';
 import { color, LEVELS } from './theme';
 
 // Copied into public/ on npm install, because Metro does not bundle the worker.
-setWorkerUrl('/maplibre-gl-worker.mjs');
+// Relative to the page, because the live site sits under /cleanup/.
+setWorkerUrl(new URL('maplibre-gl-worker.mjs', document.baseURI).href);
 
 const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
 const START = { center: [72.8262, 19.1185] as [number, number], zoom: 12.6 };
