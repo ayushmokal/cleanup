@@ -6,7 +6,7 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 
 import { findMe, takePhoto } from './src/capture';
 import { DriveForm, type NewDrive } from './src/DriveForm';
-import { cellAt, spotsFrom, type Drive, type Level, type Report } from './src/heat';
+import { cellAt, spotsFrom, stageOf, type Drive, type Level, type Report } from './src/heat';
 import { ReportForm, type Locating } from './src/ReportForm';
 import { sampleDrives, sampleReports } from './src/sample';
 import { floating, pressedStyle } from './src/Sheet';
@@ -98,6 +98,13 @@ export default function App() {
     setStartingDrive(false);
   };
 
+  const finishDrive = (drive: Drive, afterPhoto: string) => {
+    // The 3 days can run out while the camera is open.
+    const time = Date.now();
+    setNow(time);
+    if (stageOf(drive, time) === 'needs photo') changeDrive(drive.id, () => ({ afterPhoto, finishedAt: new Date(time).toISOString() }));
+  };
+
   const filling = !!photo || startingDrive;
 
   return (
@@ -151,7 +158,7 @@ export default function App() {
             onStart={() => setStartingDrive(true)}
             onJoin={({ id }) => changeDrive(id, ({ going }) => ({ joined: true, going: going + 1 }))}
             onLeave={({ id }) => changeDrive(id, ({ going }) => ({ joined: false, going: going - 1 }))}
-            onFinish={({ id }, afterPhoto) => changeDrive(id, () => ({ afterPhoto, finishedAt: new Date().toISOString() }))}
+            onFinish={finishDrive}
           />
         )
       )}
