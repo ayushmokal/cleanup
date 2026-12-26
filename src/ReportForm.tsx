@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { Image, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button } from './Button';
-import { Sheet, text } from './Sheet';
+import { Problem, Sheet, text } from './Sheet';
 import { color } from './theme';
+import { useAction } from './useAction';
 
 export type Locating = 'looking' | 'found' | 'rough' | 'not found';
 
-type Props = { photo: string; locating: Locating; ready: boolean; onCancel: () => void; onSubmit: (note: string) => void };
+type Props = { photo: string; locating: Locating; ready: boolean; onCancel: () => void; onSubmit: (note: string) => Promise<void> };
 
 const HINT: Record<Locating, string> = {
   looking: 'Finding where you are…',
@@ -18,6 +19,7 @@ const HINT: Record<Locating, string> = {
 
 export function ReportForm({ photo, locating, ready, onCancel, onSubmit }: Props) {
   const [note, setNote] = useState('');
+  const { busy, problem, run } = useAction();
   return (
     <Sheet label="Report trash" title="Put the pin on the trash" closeLabel="Cancel" onClose={onCancel}>
       <Text aria-live="polite" style={text.body}>
@@ -36,7 +38,8 @@ export function ReportForm({ photo, locating, ready, onCancel, onSubmit }: Props
           style={styles.note}
         />
       </View>
-      <Button label="Report this spot" onPress={() => onSubmit(note.trim())} disabled={!ready} />
+      <Problem>{problem}</Problem>
+      <Button label={busy ? 'Sending…' : 'Report this spot'} onPress={() => run(() => onSubmit(note.trim()))} disabled={!ready || busy} />
     </Sheet>
   );
 }

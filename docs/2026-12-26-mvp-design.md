@@ -26,7 +26,7 @@ neighbours to clean it together. **The MVP has to prove that drives happen**, no
 | Hexagon sheet | Photos, notes, how many people reported it, any drive |
 | Drive | Date, meeting point, how many are coming, WhatsApp group link shown only to people who joined |
 | Finish | After-photo is required. Only the drive's starter can do it |
-| Account | Google sign-in |
+| Account | Sign in by email, with a link or a code. No password |
 | Safety | "Flag this photo" on every photo; flagged ones are reviewed by hand |
 
 **Not in the MVP:** friends, chat, leaderboards, notifications, background tracking, filing
@@ -116,9 +116,10 @@ To take down a flagged photo, delete its file in Supabase Storage and then its r
 - Browsers do not give a photo's location, so the pin starts at the person's position and they drag it.
   If we cannot find them, or only to within 200 m, they must place the pin by hand before they can report.
 - Location only works over HTTPS (or on localhost).
-- Supabase's built-in email only reaches our own team, hence Google sign-in.
-- Google must be the only way to sign in. Email or anonymous sign-ups would let one person make many
-  accounts and heat a spot alone. Check this in the project's settings when it is created.
+- Supabase's built-in email only reaches our own team, twice an hour, and only with a link. Letting other
+  people in, and sending codes, needs our own email service (such as Resend) and a domain.
+- A link signs people in wherever it opens, which on a phone may be a different browser. Codes avoid that.
+- Keep "Confirm email" on and anonymous sign-ins off. The Site URL must be the app's own address.
 
 ## Build order
 
@@ -130,16 +131,15 @@ To take down a flagged photo, delete its file in Supabase Storage and then its r
 
 ## Where it stands
 
-The map runs on made-up data from `src/sample.ts` and opens on Mumbai. Reporting (photo, pin, note) and
-drives (start, join, leave, finish, cancel) work, but everything lives in the browser tab and a reload
-clears it. Sign-in, saving and the flag button come with the database. `src/heat.ts` counts people and applies the
-drive rules in the browser for now; in step 2 the database takes over both. Its tables are written and
-tested but not loaded anywhere, because there is no Supabase project yet. It is one screen, so there is
-no router yet. Expo Router comes in when a drive needs its own link to share.
+The app reads and saves through Supabase (`src/server.ts`) and opens on Mumbai. Anyone can look; reporting,
+drives and flagging need sign-in. It has only run against a local stand-in, because there is no Supabase
+project yet. It needs `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in `.env.local`.
+It is one screen, so there is no router yet. Expo Router comes in when a drive needs its own link to share.
 
 ## Left open
 
 - App name. "Cleanup" is a working title.
+- **Before launch:** one inbox can make many accounts (name+1@, name+2@), so one person could heat a spot alone.
 - People who joined are not told when a drive is cancelled; they see it only on the map. Notifications are
   not in the MVP, so the starter is asked to post in the WhatsApp group.
 - A drive cannot be moved. The starter cancels it and starts another, and people have to join again.

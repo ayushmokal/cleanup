@@ -1,6 +1,8 @@
 import { CameraType, launchCameraAsync } from 'expo-image-picker';
 import { Accuracy, getCurrentPositionAsync, requestForegroundPermissionsAsync } from 'expo-location';
 
+import { PlainError } from './useAction';
+
 const MAX_EDGE = 1600;
 
 /**
@@ -9,7 +11,10 @@ const MAX_EDGE = 1600;
  */
 export async function takePhoto(): Promise<string | null> {
   const result = await launchCameraAsync({ mediaTypes: ['images'], cameraType: CameraType.back });
-  return result.canceled ? null : shrink(result.assets[0].uri);
+  if (result.canceled) return null;
+  return shrink(result.assets[0].uri).catch(() => {
+    throw new PlainError('That photo didn’t open. Try another one.');
+  });
 }
 
 /**

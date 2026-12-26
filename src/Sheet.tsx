@@ -37,6 +37,14 @@ export function Sheet({ label, title, above, closeLabel, onClose, tall, children
   );
 }
 
+export function Problem({ children }: { children: string | null }) {
+  return children && (
+    <Text role="alert" style={[text.body, styles.problem]}>
+      {children}
+    </Text>
+  );
+}
+
 export const floating = {
   backgroundColor: color.white,
   boxShadow: '0 0 0 1px rgba(27,29,77,0.08), 0 2px 6px rgba(27,29,77,0.22)',
@@ -59,4 +67,5 @@ const styles = StyleSheet.create({
   close: { minHeight: 44, paddingHorizontal: 16, borderRadius: 22, justifyContent: 'center', backgroundColor: color.haze },
   closeText: { fontFamily: 'GabaritoBold', fontSize: 16, color: color.blue },
   body: { paddingHorizontal: 20, paddingBottom: 20, gap: 14 },
+  problem: { color: color.danger },
 });

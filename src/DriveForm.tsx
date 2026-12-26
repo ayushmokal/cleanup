@@ -3,12 +3,13 @@ import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button } from './Button';
 import { chatLinkFrom, DAY, driveProblem } from './heat';
-import { Sheet, text } from './Sheet';
+import { Problem, Sheet, text } from './Sheet';
 import { color } from './theme';
+import { PlainError, useAction } from './useAction';
 
 export type NewDrive = { startsAt: string; meetingPoint: string; chatLink?: string };
 
-type Props = { onCancel: () => void; onSubmit: (drive: NewDrive) => void };
+type Props = { onCancel: () => void; onSubmit: (drive: NewDrive) => Promise<void> };
 
 export function nextSunday(): Date {
   const date = new Date();
@@ -24,17 +25,18 @@ export function DriveForm({ onCancel, onSubmit }: Props) {
   const [when, setWhen] = useState(() => toField(nextSunday()));
   const [meetingPoint, setMeetingPoint] = useState('');
   const [chat, setChat] = useState('');
-  const [problem, setProblem] = useState<string | null>(null);
+  const { busy, problem, run } = useAction();
 
-  const submit = () => {
-    const startsAt = new Date(when);
-    const chatLink = chatLinkFrom(chat) ?? undefined;
-    const wrong =
-      driveProblem(startsAt.getTime(), meetingPoint, Date.now()) ??
-      (chat.trim() && !chatLink ? 'That isn’t a WhatsApp group link. In the group, tap Invite via link and copy it.' : null);
-    setProblem(wrong);
-    if (!wrong) onSubmit({ startsAt: startsAt.toISOString(), meetingPoint: meetingPoint.trim(), chatLink });
-  };
+  const submit = () =>
+    run(async () => {
+      const startsAt = new Date(when);
+      const chatLink = chatLinkFrom(chat) ?? undefined;
+      const wrong =
+        driveProblem(startsAt.getTime(), meetingPoint, Date.now()) ??
+        (chat.trim() && !chatLink ? 'That isn’t a WhatsApp group link. In the group, tap Invite via link and copy it.' : null);
+      if (wrong) throw new PlainError(wrong);
+      await onSubmit({ startsAt: startsAt.toISOString(), meetingPoint: meetingPoint.trim(), chatLink });
+    });
 
   return (
     <Sheet label="Start a cleanup drive" title="Start a cleanup drive" closeLabel="Cancel" onClose={onCancel} tall>
@@ -77,12 +79,8 @@ export function DriveForm({ onCancel, onSubmit }: Props) {
         />
         <Text style={text.body}>Only people who join can see this.</Text>
       </View>
-      {problem && (
-        <Text role="alert" style={[text.body, styles.problem]}>
-          {problem}
-        </Text>
-      )}
-      <Button label="Start the drive" onPress={submit} />
+      <Problem>{problem}</Problem>
+      <Button label={busy ? 'Starting…' : 'Start the drive'} onPress={submit} disabled={busy} />
     </Sheet>
   );
 }
@@ -90,7 +88,6 @@ export function DriveForm({ onCancel, onSubmit }: Props) {
 const styles = StyleSheet.create({
   field: { gap: 6 },
   input: { minHeight: 48, borderRadius: 16, paddingHorizontal: 14, backgroundColor: color.haze, fontFamily: 'Gabarito', fontSize: 16, color: color.ink },
-  problem: { color: color.danger },
 });
 
 const dateField: CSSProperties = {

@@ -7,7 +7,7 @@ import { after, beforeEach, test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { btree_gist } from '@electric-sql/pglite/contrib/btree_gist';
 
-import { cellAt, chatLinkFrom, spotsFrom, stageOf } from '../src/heat.ts';
+import { cellAt, chatLinkFrom, stageOf } from '../src/heat.ts';
 
 const SUPABASE = `
   create role anon nologin noinherit;
@@ -276,7 +276,7 @@ test('deleting an account removes its reports but keeps cleaned spots clean', as
   assert.equal((await owner('select * from private.reports')).length, 1);
 });
 
-test('the database counts heat the same way the app does', async () => {
+test('heat counts the different people since the last finished drive, whatever the order', async () => {
   const at = (hours) => new Date(Date.UTC(2026, 10, 1) + hours * 3_600_000).toISOString();
   const everyone = [ana, ben, cat, dev];
   const spots = [0, 1, 2, 3, 4, 5].map((i) => ({ lat: here.lat + i * 0.01, lng: here.lng }));
@@ -298,9 +298,13 @@ test('the database counts heat the same way the app does', async () => {
       [d.cell, d.startsAt, d.finishedAt, `after-${i}`],
     );
   }
-  const app = spotsFrom(reports, done, Date.now()).filter((s) => s.people > 0);
-  const mine = Object.fromEntries((await as(null, 'select * from map_spots')).map((s) => [s.cell, s.people]));
-  assert.ok(app.length > 2);
-  assert.deepEqual(mine, Object.fromEntries(app.map((s) => [s.cell, s.people])));
-  assert.equal((await as(null, 'select id from map_reports')).length, app.reduce((sum, s) => sum + s.reports.length, 0));
+  // The same rule, written a second way.
+  const lastCleaned = (c) => done.filter((d) => d.cell === c).map((d) => d.finishedAt).sort().at(-1) ?? '';
+  const counted = reports.filter((r) => r.createdAt > lastCleaned(cellAt(r.lat, r.lng)));
+  const expected = {};
+  for (const r of counted) (expected[cellAt(r.lat, r.lng)] ??= new Set()).add(r.reporterId);
+  assert.ok(counted.length > 20 && counted.length < reports.length);
+  const seen = await as(null, 'select * from map_spots');
+  assert.deepEqual(Object.fromEntries(seen.map((s) => [s.cell, s.people])), Object.fromEntries(Object.entries(expected).map(([c, set]) => [c, set.size])));
+  assert.equal((await as(null, 'select id from map_reports')).length, counted.length);
 });

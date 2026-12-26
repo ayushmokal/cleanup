@@ -6,13 +6,15 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 
 import { findMe, takePhoto } from './src/capture';
 import { DriveForm, type NewDrive } from './src/DriveForm';
-import { cellAt, spotsFrom, stageOf, type Drive, type Level, type Report } from './src/heat';
+import { spotsFrom, type Level } from './src/heat';
 import { ReportForm, type Locating } from './src/ReportForm';
-import { sampleDrives, sampleReports } from './src/sample';
+import { checkLink, loadMap, sendReport, signOut, startDrive, useSignedIn, type MapData } from './src/server';
 import { floating, pressedStyle } from './src/Sheet';
+import { SignIn } from './src/SignIn';
 import { LevelTag, SpotSheet } from './src/SpotSheet';
 import { color } from './src/theme';
 import { TrashMap, type LngLat } from './src/TrashMap';
+import { PlainError, useAction } from './src/useAction';
 
 const ignore = () => {};
 
@@ -21,25 +23,41 @@ export default function App() {
   useFonts({ Gabarito: Gabarito_500Medium, GabaritoBold: Gabarito_700Bold });
   const wide = useWindowDimensions().width >= 768;
 
-  // ponytail: everything lives in memory until the database lands, so a reload clears it
-  const [reports, setReports] = useState<Report[]>(sampleReports);
-  const [drives, setDrives] = useState<Drive[]>(sampleDrives);
-  const [startingDrive, setStartingDrive] = useState(false);
+  const [data, setData] = useState<MapData>({ heat: [], drives: [] });
+  // Drives change stage as time passes, so a page left open has to notice.
+  const [now, setNow] = useState(Date.now);
   const [selected, setSelected] = useState<string | null>(null);
+  const [startingDrive, setStartingDrive] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
   const [pin, setPin] = useState<{ at: LngLat; byHand: boolean } | null>(null);
   const [locating, setLocating] = useState<Locating>('looking');
-  const [problem, setProblem] = useState<string | null>(null);
   const attempt = useRef(0);
+  const { problem, run, fail } = useAction();
 
-  // Drives change stage as time passes, so a page left open has to notice.
-  const [now, setNow] = useState(Date.now);
+  const signedIn = useSignedIn();
+  const [signingIn, setSigningIn] = useState(false);
+  const askToSignIn = signingIn && !signedIn;
+  const asMember = (act: () => void) => (signedIn ? act() : setSigningIn(true));
+
+  /** Never throws. If it did, something already saved would look like it had failed, and be sent twice. */
+  const reload = () =>
+    run(async () => {
+      const latest = await loadMap().catch(() => {
+        throw new PlainError('The map didn’t update. Check your connection.');
+      });
+      setData(latest);
+      setNow(Date.now());
+    });
+  // Again when they sign in or out, because that changes which drives are theirs.
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    reload();
+    const timer = setInterval(() => document.hidden || reload(), 60_000);
     return () => clearInterval(timer);
-  }, []);
+  }, [signedIn]);
 
-  const spots = useMemo(() => spotsFrom(reports, drives, now), [reports, drives, now]);
+  useEffect(() => void run(checkLink), []);
+
+  const spots = useMemo(() => spotsFrom(data.heat, data.drives, now), [data, now]);
   const dirty = spots.filter((spot) => spot.level !== 'clean');
   const open = spots.find((spot) => spot.cell === selected);
 
@@ -53,14 +71,8 @@ export default function App() {
   const pinIsReal = locating === 'found' || !!pin?.byHand;
 
   const startReport = async () => {
-    setProblem(null);
-    let taken: string | null;
-    try {
-      taken = await takePhoto();
-    } catch {
-      setProblem('That photo didn’t open. Try another one.');
-      return;
-    }
+    // Nothing may be awaited before this, or phone browsers block the camera.
+    const taken = await takePhoto().catch(fail);
     if (!taken) return;
     const mine = ++attempt.current;
     setSelected(null);
@@ -80,42 +92,28 @@ export default function App() {
     setPin(null);
   };
 
-  const submit = (note: string) => {
+  const submit = async (note: string) => {
     if (!photo || !pin || !pinIsReal) return;
-    const [lng, lat] = pin.at;
-    const report: Report = { id: `mine-${Date.now()}`, lat, lng, reporterId: 'me', createdAt: new Date().toISOString(), photo, note: note || undefined };
-    setReports((all) => [report, ...all]);
+    const mine = attempt.current;
+    const cell = await sendReport(pin.at, photo, note);
+    await reload();
+    if (mine !== attempt.current) return;
     endReport();
-    setSelected(cellAt(lat, lng));
+    setSelected(cell);
   };
 
-  const changeDrive = (id: string, change: (drive: Drive) => Partial<Drive>) =>
-    setDrives((all) => all.map((drive) => (drive.id === id ? { ...drive, ...change(drive) } : drive)));
-
-  const startDrive = (drive: NewDrive) => {
+  const submitDrive = async (drive: NewDrive) => {
     if (!selected) return;
-    setDrives((all) => [...all, { ...drive, id: `mine-${Date.now()}`, cell: selected, going: 1, mine: true, joined: true }]);
+    await startDrive(selected, drive);
+    await reload();
     setStartingDrive(false);
   };
 
-  const finishDrive = (drive: Drive, afterPhoto: string) => {
-    // The 3 days can run out while the camera is open.
-    const time = Date.now();
-    setNow(time);
-    if (stageOf(drive, time) === 'needs photo') changeDrive(drive.id, () => ({ afterPhoto, finishedAt: new Date(time).toISOString() }));
-  };
-
-  const cancelDrive = (drive: Drive) => {
-    const time = Date.now();
-    setNow(time);
-    if (stageOf(drive, time) !== 'closed') changeDrive(drive.id, () => ({ cancelledAt: new Date(time).toISOString() }));
-  };
-
-  const filling = !!photo || startingDrive;
+  const filling = !!photo || startingDrive || askToSignIn;
 
   return (
     <View style={styles.screen}>
-      <TrashMap spots={spots} selected={photo ? null : selected} onSelect={startingDrive ? ignore : setSelected} placing={!!photo} pin={pin?.at ?? null} onPin={onPin} />
+      <TrashMap spots={spots} selected={photo ? null : selected} onSelect={startingDrive || askToSignIn ? ignore : setSelected} placing={!!photo} pin={pin?.at ?? null} onPin={onPin} />
 
       <View style={styles.top}>
         {!filling && (
@@ -130,7 +128,11 @@ export default function App() {
             </Text>
           </Pressable>
         )}
-        <Text style={styles.sample}>Sample data. Nothing is saved</Text>
+        {signedIn && !filling && (
+          <Pressable onPress={() => run(signOut)} accessibilityRole="button" hitSlop={8} style={({ pressed }) => [styles.chip, pressed && pressedStyle]}>
+            <Text style={styles.chipText}>Sign out</Text>
+          </Pressable>
+        )}
       </View>
 
       {!filling && (
@@ -140,7 +142,7 @@ export default function App() {
               {problem}
             </Text>
           )}
-          <Pressable onPress={startReport} accessibilityRole="button" style={({ pressed }) => [styles.report, pressed && pressedStyle]}>
+          <Pressable onPress={() => asMember(startReport)} accessibilityRole="button" style={({ pressed }) => [styles.report, pressed && pressedStyle]}>
             <Text style={styles.reportText}>Report trash</Text>
           </Pressable>
           <View style={[styles.legend, floating]}>
@@ -151,21 +153,22 @@ export default function App() {
         </View>
       )}
 
-      {photo ? (
+      {askToSignIn ? (
+        <SignIn onClose={() => setSigningIn(false)} />
+      ) : photo ? (
         <ReportForm photo={photo} locating={locating} ready={pinIsReal} onCancel={endReport} onSubmit={submit} />
       ) : open && startingDrive ? (
-        <DriveForm onCancel={() => setStartingDrive(false)} onSubmit={startDrive} />
+        <DriveForm onCancel={() => setStartingDrive(false)} onSubmit={submitDrive} />
       ) : (
         open && (
           <SpotSheet
+            key={open.cell}
             spot={open}
             now={now}
-            onClose={() => setSelected(null)}
+            asMember={asMember}
+            onChanged={reload}
             onStart={() => setStartingDrive(true)}
-            onJoin={({ id }) => changeDrive(id, ({ going }) => ({ joined: true, going: going + 1 }))}
-            onLeave={({ id }) => changeDrive(id, ({ going }) => ({ joined: false, going: going - 1 }))}
-            onFinish={finishDrive}
-            onCancel={cancelDrive}
+            onClose={() => setSelected(null)}
           />
         )
       )}
@@ -179,7 +182,8 @@ const styles = StyleSheet.create({
   top: { position: 'absolute', top: 16, left: 16, right: 16, alignItems: 'center', gap: 8, pointerEvents: 'box-none' },
   pill: { minHeight: 52, paddingHorizontal: 24, borderRadius: 26, justifyContent: 'center' },
   pillText: { fontFamily: 'GabaritoBold', fontSize: 18, color: color.blue },
-  sample: { fontFamily: 'Gabarito', fontSize: 15, color: color.white, backgroundColor: color.ink, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 14, overflow: 'hidden', pointerEvents: 'none' },
+  chip: { minHeight: 32, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 16, backgroundColor: color.ink },
+  chipText: { fontFamily: 'Gabarito', fontSize: 15, color: color.white },
 
   // Sits above the map credits, which wrap to two lines on the narrowest phones.
   bottom: { position: 'absolute', left: 8, right: 8, bottom: 56, alignItems: 'center', gap: 12, pointerEvents: 'box-none' },

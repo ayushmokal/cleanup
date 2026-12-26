@@ -1,15 +1,11 @@
 import type { Feature, FeatureCollection } from 'geojson';
 import { cellToBoundary, cellToLatLng, latLngToCell } from 'h3-js';
 
-export type Report = {
-  id: string;
-  lat: number;
-  lng: number;
-  reporterId: string;
-  createdAt: string;
-  note?: string;
-  photo?: string;
-};
+/** The photo is a file name; see photoUrl. */
+export type Report = { id: string; photo: string; note?: string; createdAt: string };
+
+/** How many different people reported a hexagon since it was last cleaned. The database counts them. */
+export type Heat = { cell: string; people: number };
 
 export type Drive = {
   id: string;
@@ -33,9 +29,7 @@ export type Level = 'clean' | 'reported' | 'warm' | 'hot';
 export type Spot = {
   cell: string;
   level: Level;
-  /** Different people who reported since the last finished drive. */
   people: number;
-  reports: Report[];
   /** The open drive, if there is one. */
   drive?: Drive;
   /** The last finished drive. */
@@ -85,16 +79,9 @@ export function chatLinkFrom(pasted: string): string | null {
   return code ? `https://chat.whatsapp.com/${code}` : null;
 }
 
-/** Groups reports and drives into hexagons, hottest first. */
-// ponytail: scans everything in memory, move to a SQL view once one screen holds thousands of reports
-export function spotsFrom(reports: Report[], drives: Drive[], now: number): Spot[] {
-  const byCell = new Map<string, Spot>();
-  const spotAt = (cell: string) => {
-    let spot = byCell.get(cell);
-    if (!spot) byCell.set(cell, (spot = { cell, level: 'clean', people: 0, reports: [] }));
-    return spot;
-  };
-
+/** Puts heat and drives together by hexagon, hottest first. */
+export function spotsFrom(heat: Heat[], drives: Drive[], now: number): Spot[] {
+  const byCell = new Map<string, Spot>(heat.map(({ cell, people }) => [cell, { cell, people, level: levelFor(people) }]));
   // Kept apart so an ended drive can't put a hexagon on the map by itself.
   const ended = new Map<string, Drive>();
 
@@ -105,29 +92,18 @@ export function spotsFrom(reports: Report[], drives: Drive[], now: number): Spot
       if (!last || endOf(drive) > endOf(last)) ended.set(drive.cell, drive);
       continue;
     }
-    const spot = spotAt(drive.cell);
-    const { finishedAt } = drive;
-    if (finishedAt) {
-      if (!spot.cleaned || time(finishedAt) > time(spot.cleaned.finishedAt)) spot.cleaned = { ...drive, finishedAt };
-    } else if (!spot.drive || time(drive.startsAt) < time(spot.drive.startsAt)) {
-      spot.drive = drive;
-    }
-  }
-
-  for (const report of reports) {
-    const spot = spotAt(cellAt(report.lat, report.lng));
-    if (!spot.cleaned || time(report.createdAt) > time(spot.cleaned.finishedAt)) spot.reports.push(report);
+    const spot = byCell.get(drive.cell) ?? { cell: drive.cell, people: 0, level: 'clean' };
+    byCell.set(drive.cell, spot);
+    if (drive.finishedAt) spot.cleaned = { ...drive, finishedAt: drive.finishedAt };
+    else spot.drive = drive;
   }
 
   for (const spot of byCell.values()) {
-    spot.reports.sort((a, b) => time(b.createdAt) - time(a.createdAt));
-    spot.people = new Set(spot.reports.map((r) => r.reporterId)).size;
-    spot.level = levelFor(spot.people);
     const last = ended.get(spot.cell);
     if (last && (!spot.cleaned || endOf(last) > time(spot.cleaned.finishedAt))) spot.ended = last;
   }
 
-  return [...byCell.values()].sort((a, b) => b.people - a.people || b.reports.length - a.reports.length);
+  return [...byCell.values()].sort((a, b) => b.people - a.people || (a.cell < b.cell ? -1 : 1));
 }
 
 export function centerOf(cell: string): [lng: number, lat: number] {
