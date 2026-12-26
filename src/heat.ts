@@ -8,6 +8,7 @@ export type Report = {
   reporterId: string;
   createdAt: string;
   note?: string;
+  photo?: string;
 };
 
 export type Drive = {

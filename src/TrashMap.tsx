@@ -77,9 +77,23 @@ function addSpotLayers(map: MapLibre) {
   });
 }
 
-type Props = { spots: Spot[]; selected: string | null; onSelect: (cell: string | null) => void };
+export type LngLat = [lng: number, lat: number];
 
-export function TrashMap({ spots, selected, onSelect }: Props) {
+type Props = {
+  spots: Spot[];
+  selected: string | null;
+  onSelect: (cell: string | null) => void;
+  /** While true the map shows a pin to place, and taps move it instead of opening hexagons. */
+  placing: boolean;
+  pin: LngLat | null;
+  onPin: (at: LngLat, byHand: boolean) => void;
+};
+
+// The sheet covers the lower half on a phone, so whatever matters sits above the middle.
+const sheetOffset = (): [number, number] => [0, window.innerWidth < 768 ? -150 : 0];
+
+export function TrashMap({ spots, selected, onSelect, placing, pin, onPin }: Props) {
+  const pinMarker = useRef<Marker | null>(null);
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<MapLibre | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -110,14 +124,51 @@ export function TrashMap({ spots, selected, onSelect }: Props) {
   }, []);
 
   useEffect(() => {
-    if (!map) return;
+    if (!map || placing) return;
     const onClick = (event: { point: { x: number; y: number } }) => {
       const [hit] = map.queryRenderedFeatures([event.point.x, event.point.y], { layers: ['spot-fill', 'spot-dot'] });
       onSelect(hit ? String(hit.properties.cell) : null);
     };
     map.on('click', onClick);
     return () => void map.off('click', onClick);
-  }, [map, onSelect]);
+  }, [map, placing, onSelect]);
+
+  useEffect(() => {
+    if (!map || !placing) return;
+    const { clientWidth, clientHeight } = map.getContainer();
+    const marker = new Marker({ draggable: true, color: color.blue, scale: 1.4 })
+      .setLngLat(map.unproject([clientWidth / 2, clientHeight / 2 + sheetOffset()[1]]))
+      .addTo(map);
+    const tell = (byHand: boolean) => {
+      const { lng, lat } = marker.getLngLat().wrap();
+      onPin([lng, lat], byHand);
+    };
+    const onClick = (event: { lngLat: { lng: number; lat: number }; originalEvent: MouseEvent }) => {
+      // A tap on the pin itself is not a request to move it.
+      if (marker.getElement().contains(event.originalEvent.target as Node)) return;
+      marker.setLngLat(event.lngLat);
+      tell(true);
+    };
+    marker.on('dragend', () => tell(true));
+    map.on('click', onClick);
+    pinMarker.current = marker;
+    tell(false);
+    return () => {
+      map.off('click', onClick);
+      marker.remove();
+      pinMarker.current = null;
+    };
+  }, [map, placing, onPin]);
+
+  useEffect(() => {
+    const marker = pinMarker.current;
+    if (!map || !marker || !pin) return;
+    // Already there when the person moved it. Otherwise their location just came in, so go to it.
+    const at = marker.getLngLat().wrap();
+    if (at.lng === pin[0] && at.lat === pin[1]) return;
+    marker.setLngLat(pin);
+    map.easeTo({ center: pin, zoom: Math.max(map.getZoom(), 16), offset: sheetOffset() });
+  }, [map, pin]);
 
   useEffect(() => {
     if (!map) return;
@@ -141,12 +192,11 @@ export function TrashMap({ spots, selected, onSelect }: Props) {
   useEffect(() => {
     if (!map) return;
     map.setFilter('spot-selected', selected ? ['all', ['==', ['geometry-type'], 'Polygon'], ['==', ['get', 'cell'], selected]] : false);
-    // Shift up so the sheet does not cover the hexagon on a phone.
-    if (selected) map.easeTo({ center: centerOf(selected), zoom: Math.max(map.getZoom(), 13.6), offset: [0, window.innerWidth < 768 ? -150 : 0] });
+    if (selected) map.easeTo({ center: centerOf(selected), zoom: Math.max(map.getZoom(), 13.6), offset: sheetOffset() });
   }, [map, selected]);
 
   return (
-    <div className="trash-map">
+    <div className={placing ? 'trash-map placing' : 'trash-map'}>
       <div ref={container} className="trash-map-canvas" />
       {problem && <p role="alert" className="trash-map-problem">{problem}</p>}
     </div>

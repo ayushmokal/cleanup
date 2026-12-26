@@ -91,6 +91,7 @@ Enforced in the database, not only in the app:
 
 - The camera must open straight from the tap. Waiting for location first makes phone browsers block it.
 - Browsers do not give a photo's location, so the pin starts at the person's position and they drag it.
+  If we cannot find them, or only to within 200 m, they must place the pin by hand before they can report.
 - Location only works over HTTPS (or on localhost).
 - Supabase's built-in email only reaches our own team, hence Google sign-in.
 
@@ -102,9 +103,11 @@ Enforced in the database, not only in the app:
 4. Test on real phones, then put it online
 5. iPhone and Android apps
 
-## Where step 1 stands
+## Where it stands
 
-The map runs on made-up data from `src/sample.ts` and opens on Mumbai. `src/heat.ts` counts people in the
+The map runs on made-up data from `src/sample.ts` and opens on Mumbai. The report screen works (photo,
+pin, note), but reports live in the browser tab and a reload clears them. Sign-in, saving and the flag
+button come with the database. `src/heat.ts` counts people in the
 browser for now; in step 2 it takes the counts from the database instead. It is one screen, so there is no
 router yet. Expo Router comes in when a drive needs its own link to share.
 

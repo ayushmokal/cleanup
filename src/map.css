@@ -35,7 +35,8 @@
   outline-offset: 2px;
 }
 
-/* Matches the zoom where hexagons turn into dots. */
+/* Out of the way while placing a pin, and below the zoom where hexagons turn into dots. */
+.placing .drive-marker,
 .far-out .drive-marker {
   display: none;
 }
