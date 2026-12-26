@@ -44,6 +44,10 @@ spot red alone, or if a spot stays red after it was cleaned.
   the server, because reports with a name, place and time would show where that person goes.
 - The server works out the hexagon from the pin when a report is sent, so the app cannot send a false one.
 - A drive can start from the first report. Heat shows priority; it is not a gate.
+- A hexagon has one open drive at a time. It must start within the next 30 days, so nobody can hold a
+  hexagon with a far-off date.
+- The after-photo can be added from the start time until 3 days (72 hours) later. Without one, the drive
+  closes, the hexagon keeps its heat, and anyone can start a new drive there.
 
 ## Approaches considered
 
@@ -83,7 +87,9 @@ Enforced in the database, not only in the app:
 
 - Every table has row-level security. The public map reads views that leave out people's ids.
 - Reports go through one Supabase function that sets the hexagon with the same `h3-js` library.
-- A drive cannot have a finished time without an after-photo, and the server sets that time.
+- A drive cannot have a finished time without an after-photo, and the server sets that time. It refuses
+  photos outside the 3-day window and a second open drive on the same hexagon.
+- Chat links must be `https://chat.whatsapp.com/` invites. The server checks this too.
 - Uploads need a login and are limited by file type and size.
 - Photos are shrunk in the browser first, which also removes hidden location data.
 
@@ -105,15 +111,15 @@ Enforced in the database, not only in the app:
 
 ## Where it stands
 
-The map runs on made-up data from `src/sample.ts` and opens on Mumbai. The report screen works (photo,
-pin, note), but reports live in the browser tab and a reload clears them. Sign-in, saving and the flag
-button come with the database. `src/heat.ts` counts people in the
-browser for now; in step 2 it takes the counts from the database instead. It is one screen, so there is no
-router yet. Expo Router comes in when a drive needs its own link to share.
+The map runs on made-up data from `src/sample.ts` and opens on Mumbai. Reporting (photo, pin, note) and
+drives (start, join, leave, finish) work, but everything lives in the browser tab and a reload clears it.
+Sign-in, saving and the flag button come with the database. `src/heat.ts` counts people and applies the
+drive rules in the browser for now; in step 2 the database takes over both. It is one screen, so there is
+no router yet. Expo Router comes in when a drive needs its own link to share.
 
 ## Left open
 
 - App name. "Cleanup" is a working title.
-- What to do about a drive whose date passes with no after-photo. Today it would keep its broom and
-  hide any later drive on that hexagon, so step 3 has to settle this.
+- The starter cannot cancel or move a drive yet. Until they can, a drive that is called off holds its
+  hexagon until 3 days after its date.
 - App stores require blocking and reporting of users' content, so step 5 needs more than the flag button.

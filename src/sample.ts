@@ -1,7 +1,7 @@
 // Made-up data so the map can be built before the database exists. Deleted in step 2.
-import { cellAt, type Drive, type Report } from './heat';
+import { cellAt, DAY, type Drive, type Report } from './heat';
+import { nextSunday } from './DriveForm';
 
-const DAY = 86_400_000;
 const daysFromNow = (days: number) => new Date(Date.now() + days * DAY).toISOString();
 
 const PLACES: [lat: number, lng: number, reports: number][] = [
@@ -45,16 +45,15 @@ export const sampleReports: Report[] = PLACES.flatMap(([lat, lng, count], place)
   }),
 );
 
-const nextSunday7am = () => {
-  const date = new Date();
-  date.setDate(date.getDate() + (7 - date.getDay()));
-  date.setHours(7, 0, 0, 0);
-  return date.toISOString();
-};
+const visitor = { mine: false, joined: false };
 
 export const sampleDrives: Drive[] = [
-  { id: 'a', cell: cellAt(19.1312, 72.8128), startsAt: nextSunday7am(), meetingPoint: 'North end of the beach', going: 14 },
-  { id: 'b', cell: cellAt(19.1105, 72.8395), startsAt: nextSunday7am(), meetingPoint: 'By the footbridge', going: 5 },
+  { id: 'a', cell: cellAt(19.1312, 72.8128), startsAt: nextSunday().toISOString(), meetingPoint: 'North end of the beach', going: 14, ...visitor },
+  { id: 'b', cell: cellAt(19.1105, 72.8395), startsAt: nextSunday().toISOString(), meetingPoint: 'By the footbridge', going: 5, ...visitor },
+  // Started by you this morning, so the after-photo step can be tried.
+  { id: 'c', cell: cellAt(19.1358, 72.8265), startsAt: daysFromNow(-0.12), meetingPoint: 'Outside the garden gate', going: 6, mine: true, joined: true },
+  // Never got its after-photo, so it has closed and its hexagon is still hot.
+  { id: 'd', cell: cellAt(19.1188, 72.8232), startsAt: daysFromNow(-5), meetingPoint: 'Creek bridge', going: 3, ...visitor },
   ...[
     [19.1155, 72.8305],
     [19.1442, 72.8178],
@@ -65,6 +64,7 @@ export const sampleDrives: Drive[] = [
     startsAt: daysFromNow(-6 - i * 4),
     meetingPoint: '',
     going: 8 + i,
+    ...visitor,
     finishedAt: daysFromNow(-6 - i * 4),
   })),
 ];

@@ -3,13 +3,22 @@ import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } fr
 
 import { color } from './theme';
 
-type Props = { label: string; title: string; above?: ReactNode; closeLabel: string; onClose: () => void; children: ReactNode };
+type Props = {
+  label: string;
+  title: string;
+  above?: ReactNode;
+  closeLabel: string;
+  onClose: () => void;
+  /** For forms that don't need the map in view. */
+  tall?: boolean;
+  children: ReactNode;
+};
 
 /** Bottom sheet on a phone, a card in the corner on wider screens. */
-export function Sheet({ label, title, above, closeLabel, onClose, children }: Props) {
+export function Sheet({ label, title, above, closeLabel, onClose, tall, children }: Props) {
   const wide = useWindowDimensions().width >= 768;
   return (
-    <View style={[styles.sheet, floating, wide && styles.wide]} role="region" aria-label={label}>
+    <View style={[styles.sheet, floating, wide && styles.wide, tall && styles.tall]} role="region" aria-label={label}>
       <View style={styles.head}>
         <View style={styles.titleBlock}>
           {above}
@@ -43,6 +52,7 @@ export const text = StyleSheet.create({
 const styles = StyleSheet.create({
   sheet: { position: 'absolute', left: 8, right: 8, bottom: 8, maxHeight: '55%', borderRadius: 28 },
   wide: { left: 24, right: 'auto', bottom: 24, width: 400, maxHeight: '70%' },
+  tall: { maxHeight: '88%' },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 20, paddingBottom: 12 },
   titleBlock: { flex: 1, gap: 6 },
   title: { fontFamily: 'GabaritoBold', fontSize: 24, lineHeight: 28, color: color.ink },

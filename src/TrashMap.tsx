@@ -173,21 +173,25 @@ export function TrashMap({ spots, selected, onSelect, placing, pin, onPin }: Pro
   useEffect(() => {
     if (!map) return;
     map.getSource<GeoJSONSource>('spots')!.setData(toGeoJSON(spots));
-    const markers = spots
-      .filter((spot) => spot.drive)
-      .map((spot) => {
-        const element = document.createElement('button');
-        element.className = 'drive-marker';
-        element.textContent = '🧹';
-        element.setAttribute('aria-label', 'Cleanup drive planned here');
-        element.addEventListener('click', (event) => {
-          event.stopPropagation();
-          onSelect(spot.cell);
-        });
-        return new Marker({ element }).setLngLat(centerOf(spot.cell)).addTo(map);
+  }, [map, spots]);
+
+  // A string, so the brooms are only rebuilt when a drive appears or goes.
+  const driveCells = spots.flatMap((spot) => (spot.drive ? spot.cell : [])).join();
+  useEffect(() => {
+    if (!map || !driveCells) return;
+    const markers = driveCells.split(',').map((cell) => {
+      const element = document.createElement('button');
+      element.className = 'drive-marker';
+      element.textContent = '🧹';
+      element.setAttribute('aria-label', 'Cleanup drive here');
+      element.addEventListener('click', (event) => {
+        event.stopPropagation();
+        onSelect(cell);
       });
+      return new Marker({ element }).setLngLat(centerOf(cell)).addTo(map);
+    });
     return () => markers.forEach((marker) => marker.remove());
-  }, [map, spots, onSelect]);
+  }, [map, driveCells, onSelect]);
 
   useEffect(() => {
     if (!map) return;

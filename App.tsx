@@ -1,24 +1,30 @@
 import { Gabarito_500Medium } from '@expo-google-fonts/gabarito/500Medium';
 import { Gabarito_700Bold } from '@expo-google-fonts/gabarito/700Bold';
 import { useFonts } from 'expo-font';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { findMe, takePhoto } from './src/capture';
-import { cellAt, spotsFrom, type Level, type Report, type Spot } from './src/heat';
+import { DriveForm, type NewDrive } from './src/DriveForm';
+import { cellAt, spotsFrom, type Drive, type Level, type Report } from './src/heat';
 import { ReportForm, type Locating } from './src/ReportForm';
 import { sampleDrives, sampleReports } from './src/sample';
-import { floating, pressedStyle, Sheet, text } from './src/Sheet';
-import { color, LEVELS } from './src/theme';
+import { floating, pressedStyle } from './src/Sheet';
+import { LevelTag, SpotSheet } from './src/SpotSheet';
+import { color } from './src/theme';
 import { TrashMap, type LngLat } from './src/TrashMap';
+
+const ignore = () => {};
 
 export default function App() {
   // Text shows in the system font until these arrive, so nothing waits on them.
   useFonts({ Gabarito: Gabarito_500Medium, GabaritoBold: Gabarito_700Bold });
   const wide = useWindowDimensions().width >= 768;
 
-  // ponytail: reports live in memory until the database lands, so a reload clears them
+  // ponytail: everything lives in memory until the database lands, so a reload clears it
   const [reports, setReports] = useState<Report[]>(sampleReports);
+  const [drives, setDrives] = useState<Drive[]>(sampleDrives);
+  const [startingDrive, setStartingDrive] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [photo, setPhoto] = useState<string | null>(null);
   const [pin, setPin] = useState<{ at: LngLat; byHand: boolean } | null>(null);
@@ -26,7 +32,14 @@ export default function App() {
   const [problem, setProblem] = useState<string | null>(null);
   const attempt = useRef(0);
 
-  const spots = useMemo(() => spotsFrom(reports, sampleDrives), [reports]);
+  // Drives change stage as time passes, so a page left open has to notice.
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const spots = useMemo(() => spotsFrom(reports, drives, now), [reports, drives, now]);
   const dirty = spots.filter((spot) => spot.level !== 'clean');
   const open = spots.find((spot) => spot.cell === selected);
 
@@ -76,12 +89,23 @@ export default function App() {
     setSelected(cellAt(lat, lng));
   };
 
+  const changeDrive = (id: string, change: (drive: Drive) => Partial<Drive>) =>
+    setDrives((all) => all.map((drive) => (drive.id === id ? { ...drive, ...change(drive) } : drive)));
+
+  const startDrive = (drive: NewDrive) => {
+    if (!selected) return;
+    setDrives((all) => [...all, { ...drive, id: `mine-${Date.now()}`, cell: selected, going: 1, mine: true, joined: true }]);
+    setStartingDrive(false);
+  };
+
+  const filling = !!photo || startingDrive;
+
   return (
     <View style={styles.screen}>
-      <TrashMap spots={spots} selected={photo ? null : selected} onSelect={setSelected} placing={!!photo} pin={pin?.at ?? null} onPin={onPin} />
+      <TrashMap spots={spots} selected={photo ? null : selected} onSelect={startingDrive ? ignore : setSelected} placing={!!photo} pin={pin?.at ?? null} onPin={onPin} />
 
       <View style={styles.top}>
-        {!photo && (
+        {!filling && (
           <Pressable
             onPress={showNext}
             accessibilityRole="button"
@@ -93,10 +117,10 @@ export default function App() {
             </Text>
           </Pressable>
         )}
-        <Text style={styles.sample}>Sample data. Reports aren’t saved</Text>
+        <Text style={styles.sample}>Sample data. Nothing is saved</Text>
       </View>
 
-      {!photo && (
+      {!filling && (
         <View style={[styles.bottom, wide && styles.bottomWide]}>
           {problem && (
             <Text role="alert" style={[styles.problem, floating]}>
@@ -116,55 +140,24 @@ export default function App() {
 
       {photo ? (
         <ReportForm photo={photo} locating={locating} ready={pinIsReal} onCancel={endReport} onSubmit={submit} />
+      ) : open && startingDrive ? (
+        <DriveForm onCancel={() => setStartingDrive(false)} onSubmit={startDrive} />
       ) : (
-        open && <SpotSheet spot={open} onClose={() => setSelected(null)} />
+        open && (
+          <SpotSheet
+            spot={open}
+            now={now}
+            onClose={() => setSelected(null)}
+            onStart={() => setStartingDrive(true)}
+            onJoin={({ id }) => changeDrive(id, ({ going }) => ({ joined: true, going: going + 1 }))}
+            onLeave={({ id }) => changeDrive(id, ({ going }) => ({ joined: false, going: going - 1 }))}
+            onFinish={({ id }, afterPhoto) => changeDrive(id, () => ({ afterPhoto, finishedAt: new Date().toISOString() }))}
+          />
+        )
       )}
     </View>
   );
 }
-
-function LevelTag({ level }: { level: Level }) {
-  const { label, fill, edge } = LEVELS[level];
-  return (
-    <View style={styles.tag}>
-      <View style={[styles.dot, { backgroundColor: fill, borderColor: edge }]} />
-      <Text style={styles.tagText}>{label}</Text>
-    </View>
-  );
-}
-
-function SpotSheet({ spot, onClose }: { spot: Spot; onClose: () => void }) {
-  const { level, people, reports, drive, cleanedAt } = spot;
-  const title = level === 'clean' ? 'This spot is clean' : `Reported by ${people} ${people === 1 ? 'person' : 'people'}`;
-  return (
-    <Sheet label="Spot details" title={title} above={<LevelTag level={level} />} closeLabel="Close" onClose={onClose}>
-      {drive ? (
-        <View style={styles.drive}>
-          <Text style={text.strong}>Cleanup drive, {when(drive.startsAt)}</Text>
-          <Text style={text.body}>
-            {drive.meetingPoint}. {drive.going} going.
-          </Text>
-        </View>
-      ) : (
-        level !== 'clean' && <Text style={text.body}>No cleanup drive here yet.</Text>
-      )}
-      {level === 'clean' && cleanedAt && <Text style={text.body}>Cleaned {ago(cleanedAt)}.</Text>}
-      {reports.slice(0, 5).map((report) => (
-        <View key={report.id} style={styles.entry}>
-          {report.photo && <Image source={{ uri: report.photo }} style={styles.photo} accessibilityLabel="Photo of the reported trash" />}
-          {report.note && <Text style={text.strong}>{report.note}</Text>}
-          <Text style={text.body}>Reported {ago(report.createdAt)}</Text>
-        </View>
-      ))}
-    </Sheet>
-  );
-}
-
-const when = (iso: string) =>
-  new Date(iso).toLocaleString('en-IN', { weekday: 'long', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-
-const ago = (iso: string) =>
-  new Intl.RelativeTimeFormat('en', { numeric: 'auto' }).format(Math.round((Date.parse(iso) - Date.now()) / 86_400_000), 'day');
 
 const styles = StyleSheet.create({
   screen: { flex: 1, overflow: 'hidden', backgroundColor: '#D9DEF4' },
@@ -181,12 +174,4 @@ const styles = StyleSheet.create({
   report: { minHeight: 60, paddingHorizontal: 32, borderRadius: 30, justifyContent: 'center', backgroundColor: color.blue, boxShadow: '0 2px 6px rgba(27,29,77,0.35)' },
   reportText: { fontFamily: 'GabaritoBold', fontSize: 20, color: color.white },
   legend: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 12, rowGap: 2, paddingHorizontal: 16, paddingVertical: 9, borderRadius: 20, pointerEvents: 'none' },
-
-  tag: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  dot: { width: 12, height: 12, borderRadius: 6, borderWidth: 1.5 },
-  tagText: { fontFamily: 'Gabarito', fontSize: 15, color: color.ink },
-
-  drive: { backgroundColor: color.haze, borderRadius: 18, padding: 16, gap: 2 },
-  entry: { gap: 2 },
-  photo: { width: '100%', aspectRatio: 16 / 9, borderRadius: 18, marginBottom: 6, backgroundColor: color.haze },
 });

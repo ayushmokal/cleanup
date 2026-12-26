@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { cellAt, spotsFrom, toGeoJSON } from './heat.ts';
+import { cellAt, chatLinkFrom, DAY, driveProblem, spotsFrom as spotsAt, stageOf, toGeoJSON } from './heat.ts';
 
+const NOW = Date.parse('2026-12-11T12:00:00Z');
+const spotsFrom = (reports, drives, now = NOW) => spotsAt(reports, drives, now);
 const here = { lat: 19.1312, lng: 72.8128 };
 const cell = cellAt(here.lat, here.lng);
 const report = (reporterId, day) => ({
@@ -57,4 +59,39 @@ test('hexagons are closed rings in lng, lat order', () => {
   assert.equal(ring.length, 7);
   assert.deepEqual(ring[0], ring[6]);
   assert.ok(Math.abs(point.geometry.coordinates[0] - here.lng) < 0.01);
+});
+
+test('a drive with no after-photo closes 3 days after it starts, to the millisecond', () => {
+  const planned = drive('d', '10');
+  const start = Date.parse(planned.startsAt);
+  assert.equal(stageOf(planned, start - 1), 'planned');
+  assert.equal(stageOf(planned, start), 'needs photo');
+  assert.equal(stageOf(planned, start + 3 * DAY - 1), 'needs photo');
+  assert.equal(stageOf(planned, start + 3 * DAY), 'closed');
+  assert.equal(stageOf(drive('d', '10', true), start + 30 * DAY), 'finished');
+});
+
+test('a closed drive keeps the heat and makes way for a new one', () => {
+  const reports = ['a', 'b', 'c', 'd'].map((p) => report(p, '01'));
+  const late = Date.parse('2026-12-14T12:00:00Z');
+  const [spot] = spotsFrom(reports, [drive('old', '10')], late);
+  assert.equal(spot.level, 'hot');
+  assert.equal(spot.drive, undefined);
+  assert.equal(spotsFrom(reports, [drive('old', '10'), drive('new', '20')], late)[0].drive.id, 'new');
+});
+
+test('new drives need a time in the next 30 days and a meeting point', () => {
+  assert.equal(driveProblem(NOW + DAY, 'Gate 2', NOW), null);
+  assert.match(driveProblem(NaN, 'Gate 2', NOW), /date and time/);
+  assert.match(driveProblem(NOW, 'Gate 2', NOW), /passed/);
+  assert.match(driveProblem(NOW + 31 * DAY, 'Gate 2', NOW), /30 days/);
+  assert.match(driveProblem(NOW + DAY, '   ', NOW), /meet/);
+});
+
+test('only WhatsApp invites get through as chat links', () => {
+  const clean = 'https://chat.whatsapp.com/AbCdEfGhIjK123';
+  assert.equal(chatLinkFrom('Join my group: https://chat.whatsapp.com/AbCdEfGhIjK123?mode=ems_copy_t'), clean);
+  assert.equal(chatLinkFrom('chat.whatsapp.com/invite/AbCdEfGhIjK123'), clean);
+  assert.equal(chatLinkFrom('https://evil.example/login'), null);
+  assert.equal(chatLinkFrom('javascript:alert(1)//chat.whatsapp.com/AbCdEfGhIjK123'), clean);
 });

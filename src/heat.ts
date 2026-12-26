@@ -16,8 +16,15 @@ export type Drive = {
   cell: string;
   startsAt: string;
   meetingPoint: string;
+  /** Includes the person who started it. */
   going: number;
+  /** Whether the person looking started it, and whether they are going. */
+  mine: boolean;
+  joined: boolean;
+  /** Only people who joined may see this. */
+  chatLink?: string;
   finishedAt?: string;
+  afterPhoto?: string;
 };
 
 export type Level = 'clean' | 'reported' | 'warm' | 'hot';
@@ -28,8 +35,10 @@ export type Spot = {
   /** Different people who reported since the last finished drive. */
   people: number;
   reports: Report[];
+  /** The open drive, if there is one. */
   drive?: Drive;
-  cleanedAt?: string;
+  /** The last finished drive. */
+  cleaned?: Drive & { finishedAt: string };
 };
 
 /** H3 resolution 9, about 200 m a side. */
@@ -42,9 +51,37 @@ const levelFor = (people: number): Level =>
 
 const time = (iso: string) => Date.parse(iso);
 
+export const DAY = 86_400_000;
+const PHOTO_DAYS = 3;
+const MAX_DAYS_AHEAD = 30;
+
+/** The after-photo has to be in by then, or the drive closes and the hexagon keeps its heat. */
+export const photoDeadline = (drive: Drive) => time(drive.startsAt) + PHOTO_DAYS * DAY;
+
+export function stageOf(drive: Drive, now: number): 'planned' | 'needs photo' | 'finished' | 'closed' {
+  if (drive.finishedAt) return 'finished';
+  if (now < time(drive.startsAt)) return 'planned';
+  return now < photoDeadline(drive) ? 'needs photo' : 'closed';
+}
+
+/** What is wrong with a new drive, or null. Far-off dates are refused because an open drive blocks others. */
+export function driveProblem(startsAt: number, meetingPoint: string, now: number): string | null {
+  if (Number.isNaN(startsAt)) return 'Pick a date and time.';
+  if (startsAt <= now) return 'Pick a time that hasn’t passed.';
+  if (startsAt > now + MAX_DAYS_AHEAD * DAY) return `Pick a date in the next ${MAX_DAYS_AHEAD} days.`;
+  if (!meetingPoint.trim()) return 'Say where people should meet.';
+  return null;
+}
+
+/** Finds a WhatsApp invite in whatever was pasted and rebuilds it, so no other link can get through. */
+export function chatLinkFrom(pasted: string): string | null {
+  const code = pasted.match(/chat\.whatsapp\.com\/(?:invite\/)?([\w-]{10,})/)?.[1];
+  return code ? `https://chat.whatsapp.com/${code}` : null;
+}
+
 /** Groups reports and drives into hexagons, hottest first. */
 // ponytail: scans everything in memory, move to a SQL view once one screen holds thousands of reports
-export function spotsFrom(reports: Report[], drives: Drive[]): Spot[] {
+export function spotsFrom(reports: Report[], drives: Drive[], now: number): Spot[] {
   const byCell = new Map<string, Spot>();
   const spotAt = (cell: string) => {
     let spot = byCell.get(cell);
@@ -53,9 +90,11 @@ export function spotsFrom(reports: Report[], drives: Drive[]): Spot[] {
   };
 
   for (const drive of drives) {
+    if (stageOf(drive, now) === 'closed') continue;
     const spot = spotAt(drive.cell);
-    if (drive.finishedAt) {
-      if (!spot.cleanedAt || time(drive.finishedAt) > time(spot.cleanedAt)) spot.cleanedAt = drive.finishedAt;
+    const { finishedAt } = drive;
+    if (finishedAt) {
+      if (!spot.cleaned || time(finishedAt) > time(spot.cleaned.finishedAt)) spot.cleaned = { ...drive, finishedAt };
     } else if (!spot.drive || time(drive.startsAt) < time(spot.drive.startsAt)) {
       spot.drive = drive;
     }
@@ -63,7 +102,7 @@ export function spotsFrom(reports: Report[], drives: Drive[]): Spot[] {
 
   for (const report of reports) {
     const spot = spotAt(cellAt(report.lat, report.lng));
-    if (!spot.cleanedAt || time(report.createdAt) > time(spot.cleanedAt)) spot.reports.push(report);
+    if (!spot.cleaned || time(report.createdAt) > time(spot.cleaned.finishedAt)) spot.reports.push(report);
   }
 
   for (const spot of byCell.values()) {

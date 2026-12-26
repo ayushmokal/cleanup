@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { pressedStyle, Sheet, text } from './Sheet';
+import { Button } from './Button';
+import { Sheet, text } from './Sheet';
 import { color } from './theme';
 
 export type Locating = 'looking' | 'found' | 'rough' | 'not found';
@@ -35,14 +36,7 @@ export function ReportForm({ photo, locating, ready, onCancel, onSubmit }: Props
           style={styles.note}
         />
       </View>
-      <Pressable
-        onPress={() => onSubmit(note.trim())}
-        disabled={!ready}
-        accessibilityRole="button"
-        style={({ pressed }) => [styles.submit, !ready && styles.disabled, pressed && pressedStyle]}
-      >
-        <Text style={styles.submitText}>Report this spot</Text>
-      </Pressable>
+      <Button label="Report this spot" onPress={() => onSubmit(note.trim())} disabled={!ready} />
     </Sheet>
   );
 }
@@ -51,7 +45,4 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 12 },
   photo: { width: 88, height: 88, borderRadius: 18, backgroundColor: color.haze },
   note: { flex: 1, height: 88, borderRadius: 18, padding: 14, backgroundColor: color.haze, fontFamily: 'Gabarito', fontSize: 16, lineHeight: 22, color: color.ink },
-  submit: { minHeight: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: color.blue },
-  submitText: { fontFamily: 'GabaritoBold', fontSize: 18, color: color.white },
-  disabled: { opacity: 0.6 },
 });

@@ -6,6 +6,7 @@ export const color = {
   inkSoft: '#555984',
   white: '#FFFFFF',
   haze: '#EEF0FC',
+  danger: '#B81F0E',
 };
 
 export const LEVELS: Record<Level, { label: string; fill: string; edge: string }> = {
