@@ -24,7 +24,7 @@ neighbours to clean it together. **The MVP has to prove that drives happen**, no
 | Map | Pale blue, Bump-like. Hexagons go yellow, orange, red; green once cleaned |
 | Report | Photo, draggable pin, optional note |
 | Hexagon sheet | Photos, notes, how many people reported it, any drive |
-| Drive | Date, meeting point, who is coming, WhatsApp group link shown only to people who joined |
+| Drive | Date, meeting point, how many are coming, WhatsApp group link shown only to people who joined |
 | Finish | After-photo is required. Only the drive's starter can do it |
 | Account | Google sign-in |
 | Safety | "Flag this photo" on every photo; flagged ones are reviewed by hand |
@@ -42,7 +42,10 @@ spot red alone, or if a spot stays red after it was cleaned.
   1 is Reported, 2 to 3 is Heating up, 4 or more is Hot.
 - The database counts the people and sends the map only the number. Who made a report never leaves
   the server, because reports with a name, place and time would show where that person goes.
-- The server works out the hexagon from the pin when a report is sent, so the app cannot send a false one.
+- The app works out the hexagon from the pin and sends both. Supabase has no H3, so it checks only that the
+  hexagon looks real. A false one gains nobody anything, because anyone can already drag the pin anywhere
+  and still counts as one person. The app must skip hexagons that don't exist (`isValidCell`), or one bad
+  report could break the map for everyone.
 - A drive can start from the first report. Heat shows priority; it is not a gate.
 - A hexagon has one open drive at a time. It must start within the next 30 days, so nobody can hold a
   hexagon with a far-off date.
@@ -78,24 +81,34 @@ Photos move to Cloudflare R2 (10 GB free) when Supabase's 1 GB gets close.
 
 ## Data
 
+The tables and rules are in `supabase/migrations/`.
+
 | Table | Holds | Who can write | Who can read |
 |---|---|---|---|
-| `profiles` | display name | the person themselves | signed-in people |
-| `reports` | reporter, pin, hexagon, photo, note, time | signed-in people, through the server | everyone, **without the reporter** |
-| `drives` | hexagon, starter, start time, meeting point, after-photo, finished time, cancelled time | the starter | everyone, without the starter's account |
-| `drive_members` | drive, person | each person adds or removes themselves | people who joined; everyone else sees a count |
-| `drive_links` | drive, WhatsApp link | the starter | **people who joined** |
-| `flags` | report, person | signed-in people | only us |
+| `reports` | reporter, pin, hexagon, photo, note, time | signed-in people | everyone, **without the reporter** |
+| `drives` | hexagon, starter, start time, meeting point, WhatsApp link, after-photo, finished, cancelled and closing times | the starter | everyone, without the starter's account. **Only people who joined get the WhatsApp link** |
+| `drive_members` | drive, person | each person adds or removes themselves | nobody; everyone sees a count |
+| `flags` | photo, person | signed-in people | only us |
+
+There is no table for names, because no screen shows one.
 
 Enforced in the database, not only in the app:
 
-- Every table has row-level security. The public map reads views that leave out people's ids.
-- Reports go through one Supabase function that sets the hexagon with the same `h3-js` library.
+- The app cannot reach the tables. It reads three views (`map_spots`, `map_reports`, `map_drives`) that leave
+  out people's ids, and changes things only through seven functions that check who is asking.
+- The database refuses a second open drive on a hexagon, even if two people start one at the same moment.
 - A drive cannot have a finished time without an after-photo, and the server sets that time. It refuses
-  photos outside the 3-day window and a second open drive on the same hexagon.
-- Chat links must be `https://chat.whatsapp.com/` invites. The server checks this too.
-- Uploads need a login and are limited by file type and size.
+  photos outside the 3-day window.
+- Chat links must be `https://chat.whatsapp.com/` invites.
+- Photos need a login, must be JPEGs of up to 2 MB, and are limited to 30 a day per person. A report needs
+  a new photo that the same person uploaded, so that limits reports too.
+- Photo names are random. Supabase's usual advice puts the person's id in the path, which would show who
+  reported what.
 - Photos are shrunk in the browser first, which also removes hidden location data.
+
+`npm test` runs the real migration in a Postgres inside Node, with stand-ins for the parts Supabase provides.
+
+To take down a flagged photo, delete its file in Supabase Storage and then its row in `reports`.
 
 ## Known constraints
 
@@ -118,7 +131,8 @@ Enforced in the database, not only in the app:
 The map runs on made-up data from `src/sample.ts` and opens on Mumbai. Reporting (photo, pin, note) and
 drives (start, join, leave, finish, cancel) work, but everything lives in the browser tab and a reload
 clears it. Sign-in, saving and the flag button come with the database. `src/heat.ts` counts people and applies the
-drive rules in the browser for now; in step 2 the database takes over both. It is one screen, so there is
+drive rules in the browser for now; in step 2 the database takes over both. Its tables are written and
+tested but not loaded anywhere, because there is no Supabase project yet. It is one screen, so there is
 no router yet. Expo Router comes in when a drive needs its own link to share.
 
 ## Left open
@@ -127,4 +141,6 @@ no router yet. Expo Router comes in when a drive needs its own link to share.
 - People who joined are not told when a drive is cancelled; they see it only on the map. Notifications are
   not in the MVP, so the starter is asked to post in the WhatsApp group.
 - A drive cannot be moved. The starter cancels it and starts another, and people have to join again.
+- Whether people who joined should see each other's first names. For now everyone sees only a count.
+- Supabase will not delete an account that still owns photos, so account deletion has to remove those first.
 - App stores require blocking and reporting of users' content, so step 5 needs more than the flag button.
