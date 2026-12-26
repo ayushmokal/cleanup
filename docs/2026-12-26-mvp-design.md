@@ -117,6 +117,8 @@ To take down a flagged photo, delete its file in Supabase Storage and then its r
   If we cannot find them, or only to within 200 m, they must place the pin by hand before they can report.
 - Location only works over HTTPS (or on localhost).
 - Supabase's built-in email only reaches our own team, hence Google sign-in.
+- Google must be the only way to sign in. Email or anonymous sign-ups would let one person make many
+  accounts and heat a spot alone. Check this in the project's settings when it is created.
 
 ## Build order
 
@@ -141,6 +143,7 @@ no router yet. Expo Router comes in when a drive needs its own link to share.
 - People who joined are not told when a drive is cancelled; they see it only on the map. Notifications are
   not in the MVP, so the starter is asked to post in the WhatsApp group.
 - A drive cannot be moved. The starter cancels it and starts another, and people have to join again.
+- Nothing limits how many drives one person can have open, so one account could hold many hexagons.
 - Whether people who joined should see each other's first names. For now everyone sees only a count.
 - Supabase will not delete an account that still owns photos, so account deletion has to remove those first.
 - App stores require blocking and reporting of users' content, so step 5 needs more than the flag button.
