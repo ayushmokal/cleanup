@@ -1,0 +1,55 @@
+.trash-map,
+.trash-map-canvas {
+  position: absolute;
+  inset: 0;
+  /* Keeps the map's own controls underneath the sheet. */
+  isolation: isolate;
+  background: #d9def4;
+}
+
+.trash-map-problem {
+  position: absolute;
+  inset: 40% 24px auto;
+  margin: 0 auto;
+  max-width: 320px;
+  text-align: center;
+  font: 500 17px/24px Gabarito, system-ui, sans-serif;
+  color: #1b1d4d;
+}
+
+/* The "find me" button, resized to match the other floating controls. */
+.trash-map .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group {
+  margin: 0 16px 88px;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgb(27 29 77 / 0.08), 0 2px 6px rgb(27 29 77 / 0.22);
+}
+
+.trash-map .maplibregl-ctrl-group button {
+  width: 52px;
+  height: 52px;
+}
+
+.trash-map button:focus-visible {
+  outline: 3px solid #1212e0;
+  outline-offset: 2px;
+}
+
+/* Matches the zoom where hexagons turn into dots. */
+.far-out .drive-marker {
+  display: none;
+}
+
+.drive-marker {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 28px;
+  line-height: 44px;
+  cursor: pointer;
+  /* White sticker outline. */
+  filter: drop-shadow(1.5px 0 0 #fff) drop-shadow(-1.5px 0 0 #fff) drop-shadow(0 1.5px 0 #fff)
+    drop-shadow(0 -1.5px 0 #fff) drop-shadow(0 2px 2px rgb(27 29 77 / 0.35));
+}

@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "Cleanup",
+    "slug": "cleanup",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "platforms": [
+      "web"
+    ],
+    "plugins": [
+      "expo-font"
+    ],
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "description": "See where trash is piling up near you and join a cleanup drive."
+    }
+  }
+}
