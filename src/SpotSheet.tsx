@@ -12,19 +12,24 @@ type Actions = {
   onJoin: (drive: Drive) => void;
   onLeave: (drive: Drive) => void;
   onFinish: (drive: Drive, afterPhoto: string) => void;
+  onCancel: (drive: Drive) => void;
 };
 
 type Props = Actions & { spot: Spot; now: number; onClose: () => void };
 
 export function SpotSheet({ spot, now, onClose, ...actions }: Props) {
-  const { level, people, reports, drive, cleaned } = spot;
+  const { level, people, reports, drive, cleaned, ended } = spot;
   const title = level === 'clean' ? 'This spot is clean' : `Reported by ${count(people)}`;
   return (
     <Sheet label="Spot details" title={title} above={<LevelTag level={level} />} closeLabel="Close" onClose={onClose}>
       {drive && <DrivePanel key={drive.id} drive={drive} now={now} {...actions} />}
       {!drive && level !== 'clean' && (
         <>
-          <Text style={text.body}>No cleanup drive here yet.</Text>
+          <Text style={text.body}>
+            {ended
+              ? `The drive on ${when(ended.startsAt)} ${ended.cancelledAt ? 'was cancelled' : 'closed without an after-photo'}.`
+              : 'No cleanup drive here yet.'}
+          </Text>
           <Button label="Start a drive" onPress={actions.onStart} />
         </>
       )}
@@ -47,9 +52,14 @@ export function SpotSheet({ spot, now, onClose, ...actions }: Props) {
   );
 }
 
-function DrivePanel({ drive, now, onJoin, onLeave, onFinish }: Actions & { drive: Drive; now: number }) {
+/** Scrolls the sheet if something new opened below its edge. Browser only; does nothing in the phone apps. */
+const reveal = (view: unknown) => (view as HTMLElement | null)?.scrollIntoView?.({ block: 'nearest' });
+
+function DrivePanel({ drive, now, onJoin, onLeave, onFinish, onCancel }: Actions & { drive: Drive; now: number }) {
   const [problem, setProblem] = useState<string | null>(null);
+  const [askedAt, setAskedAt] = useState<number | null>(null);
   const { mine, joined, chatLink } = drive;
+  const others = drive.going - 1;
   const planned = stageOf(drive, now) === 'planned';
 
   const finish = async () => {
@@ -82,8 +92,22 @@ function DrivePanel({ drive, now, onJoin, onLeave, onFinish }: Actions & { drive
       {planned && joined && !mine && <Text style={text.body}>You’re going.</Text>}
       {planned && !joined && <Button label="Join this drive" onPress={() => onJoin(drive)} />}
 
-      {joined && chatLink && <Button label="Open WhatsApp group" onPress={() => Linking.openURL(chatLink)} quiet={!planned} />}
+      {joined && chatLink && <Button label="Open WhatsApp group" onPress={() => Linking.openURL(chatLink)} quiet={!planned || askedAt !== null} />}
       {planned && joined && !mine && <Button label="Leave this drive" onPress={() => onLeave(drive)} quiet />}
+      {mine && askedAt === null && <Button label="Cancel this drive" onPress={() => setAskedAt(Date.now())} quiet />}
+      {mine && askedAt !== null && (
+        <View ref={reveal} style={styles.ask}>
+          <Text role="alert" style={text.body}>
+            Cancel this drive?{' '}
+            {others === 0
+              ? 'Nobody else has joined.'
+              : `${others} other ${others === 1 ? 'person' : 'people'} joined, and the app can’t message them.${chatLink ? ' Tell the WhatsApp group too.' : ''}`}
+          </Text>
+          {/* This can land right under the finger, so the second half of a double tap doesn't count. */}
+          <Button label="Yes, cancel the drive" onPress={() => Date.now() - askedAt > 500 && onCancel(drive)} danger />
+          <Button label="Keep the drive" onPress={() => setAskedAt(null)} quiet />
+        </View>
+      )}
       {problem && (
         <Text role="alert" style={[text.body, styles.problem]}>
           {problem}
@@ -121,6 +145,7 @@ const styles = StyleSheet.create({
 
   // Buttons sit on this, so quiet ones need a lighter panel than the usual haze.
   drive: { backgroundColor: color.white, borderWidth: 1.5, borderColor: color.haze, borderRadius: 24, padding: 14, gap: 12 },
+  ask: { gap: 12 },
   entry: { gap: 2 },
   photo: { width: '100%', aspectRatio: 16 / 9, borderRadius: 18, marginBottom: 6, backgroundColor: color.haze },
   problem: { color: color.danger },

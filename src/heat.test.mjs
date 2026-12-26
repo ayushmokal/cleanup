@@ -95,3 +95,28 @@ test('only WhatsApp invites get through as chat links', () => {
   assert.equal(chatLinkFrom('https://evil.example/login'), null);
   assert.equal(chatLinkFrom('javascript:alert(1)//chat.whatsapp.com/AbCdEfGhIjK123'), clean);
 });
+
+test('a cancelled drive keeps the heat, frees the hexagon and is remembered', () => {
+  const reports = ['a', 'b', 'c', 'd'].map((p) => report(p, '01'));
+  const cancelled = { ...drive('off', '20'), cancelledAt: '2026-12-10T00:00:00Z' };
+  assert.equal(stageOf(cancelled, NOW), 'cancelled');
+  const [spot] = spotsFrom(reports, [cancelled]);
+  assert.equal(spot.level, 'hot');
+  assert.equal(spot.drive, undefined);
+  assert.equal(spot.ended.id, 'off');
+  assert.equal(spotsFrom(reports, [cancelled, drive('new', '20')])[0].drive.id, 'new');
+});
+
+test('the drive that ended last is the one remembered, until the spot is cleaned', () => {
+  const reports = [report('a', '01'), report('b', '19')];
+  const late = Date.parse('2026-12-20T12:00:00Z');
+  const closed = drive('closed', '10'); // closes on the 13th
+  const cancelled = { ...drive('off', '18'), cancelledAt: '2026-12-12T00:00:00Z' };
+  assert.equal(spotsFrom(reports, [closed, cancelled], late)[0].ended.id, 'closed');
+  assert.equal(spotsFrom(reports, [cancelled, closed], late)[0].ended.id, 'closed');
+  assert.equal(spotsFrom(reports, [closed, cancelled, drive('done', '15', true)], late)[0].ended, undefined);
+});
+
+test('an ended drive does not put an unreported hexagon on the map', () => {
+  assert.deepEqual(spotsFrom([], [drive('old', '01'), { ...drive('off', '20'), cancelledAt: '2026-12-10T00:00:00Z' }]), []);
+});

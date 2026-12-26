@@ -25,6 +25,7 @@ export type Drive = {
   chatLink?: string;
   finishedAt?: string;
   afterPhoto?: string;
+  cancelledAt?: string;
 };
 
 export type Level = 'clean' | 'reported' | 'warm' | 'hot';
@@ -39,6 +40,8 @@ export type Spot = {
   drive?: Drive;
   /** The last finished drive. */
   cleaned?: Drive & { finishedAt: string };
+  /** The last drive that was cancelled or closed without an after-photo, if the spot hasn't been cleaned since. */
+  ended?: Drive;
 };
 
 /** H3 resolution 9, about 200 m a side. */
@@ -58,8 +61,11 @@ const MAX_DAYS_AHEAD = 30;
 /** The after-photo has to be in by then, or the drive closes and the hexagon keeps its heat. */
 export const photoDeadline = (drive: Drive) => time(drive.startsAt) + PHOTO_DAYS * DAY;
 
-export function stageOf(drive: Drive, now: number): 'planned' | 'needs photo' | 'finished' | 'closed' {
+const endOf = (drive: Drive) => (drive.cancelledAt ? time(drive.cancelledAt) : photoDeadline(drive));
+
+export function stageOf(drive: Drive, now: number): 'planned' | 'needs photo' | 'finished' | 'closed' | 'cancelled' {
   if (drive.finishedAt) return 'finished';
+  if (drive.cancelledAt) return 'cancelled';
   if (now < time(drive.startsAt)) return 'planned';
   return now < photoDeadline(drive) ? 'needs photo' : 'closed';
 }
@@ -89,8 +95,16 @@ export function spotsFrom(reports: Report[], drives: Drive[], now: number): Spot
     return spot;
   };
 
+  // Kept apart so an ended drive can't put a hexagon on the map by itself.
+  const ended = new Map<string, Drive>();
+
   for (const drive of drives) {
-    if (stageOf(drive, now) === 'closed') continue;
+    const stage = stageOf(drive, now);
+    if (stage === 'closed' || stage === 'cancelled') {
+      const last = ended.get(drive.cell);
+      if (!last || endOf(drive) > endOf(last)) ended.set(drive.cell, drive);
+      continue;
+    }
     const spot = spotAt(drive.cell);
     const { finishedAt } = drive;
     if (finishedAt) {
@@ -109,6 +123,8 @@ export function spotsFrom(reports: Report[], drives: Drive[], now: number): Spot
     spot.reports.sort((a, b) => time(b.createdAt) - time(a.createdAt));
     spot.people = new Set(spot.reports.map((r) => r.reporterId)).size;
     spot.level = levelFor(spot.people);
+    const last = ended.get(spot.cell);
+    if (last && (!spot.cleaned || endOf(last) > time(spot.cleaned.finishedAt))) spot.ended = last;
   }
 
   return [...byCell.values()].sort((a, b) => b.people - a.people || b.reports.length - a.reports.length);

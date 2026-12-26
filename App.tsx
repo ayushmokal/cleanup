@@ -105,6 +105,12 @@ export default function App() {
     if (stageOf(drive, time) === 'needs photo') changeDrive(drive.id, () => ({ afterPhoto, finishedAt: new Date(time).toISOString() }));
   };
 
+  const cancelDrive = (drive: Drive) => {
+    const time = Date.now();
+    setNow(time);
+    if (stageOf(drive, time) !== 'closed') changeDrive(drive.id, () => ({ cancelledAt: new Date(time).toISOString() }));
+  };
+
   const filling = !!photo || startingDrive;
 
   return (
@@ -159,6 +165,7 @@ export default function App() {
             onJoin={({ id }) => changeDrive(id, ({ going }) => ({ joined: true, going: going + 1 }))}
             onLeave={({ id }) => changeDrive(id, ({ going }) => ({ joined: false, going: going - 1 }))}
             onFinish={finishDrive}
+            onCancel={cancelDrive}
           />
         )
       )}

@@ -48,6 +48,10 @@ spot red alone, or if a spot stays red after it was cleaned.
   hexagon with a far-off date.
 - The after-photo can be added from the start time until 3 days (72 hours) later. Without one, the drive
   closes, the hexagon keeps its heat, and anyone can start a new drive there.
+- The starter can cancel until the drive is finished or closed. That frees the hexagon at once and keeps
+  its heat.
+- A hexagon with no open drive says how the last one ended, if it was cancelled or closed without a
+  photo, until the spot is cleaned.
 
 ## Approaches considered
 
@@ -78,7 +82,7 @@ Photos move to Cloudflare R2 (10 GB free) when Supabase's 1 GB gets close.
 |---|---|---|---|
 | `profiles` | display name | the person themselves | signed-in people |
 | `reports` | reporter, pin, hexagon, photo, note, time | signed-in people, through the server | everyone, **without the reporter** |
-| `drives` | hexagon, starter, start time, meeting point, after-photo, finished time | the starter | everyone, without the starter's account |
+| `drives` | hexagon, starter, start time, meeting point, after-photo, finished time, cancelled time | the starter | everyone, without the starter's account |
 | `drive_members` | drive, person | each person adds or removes themselves | people who joined; everyone else sees a count |
 | `drive_links` | drive, WhatsApp link | the starter | **people who joined** |
 | `flags` | report, person | signed-in people | only us |
@@ -112,14 +116,15 @@ Enforced in the database, not only in the app:
 ## Where it stands
 
 The map runs on made-up data from `src/sample.ts` and opens on Mumbai. Reporting (photo, pin, note) and
-drives (start, join, leave, finish) work, but everything lives in the browser tab and a reload clears it.
-Sign-in, saving and the flag button come with the database. `src/heat.ts` counts people and applies the
+drives (start, join, leave, finish, cancel) work, but everything lives in the browser tab and a reload
+clears it. Sign-in, saving and the flag button come with the database. `src/heat.ts` counts people and applies the
 drive rules in the browser for now; in step 2 the database takes over both. It is one screen, so there is
 no router yet. Expo Router comes in when a drive needs its own link to share.
 
 ## Left open
 
 - App name. "Cleanup" is a working title.
-- The starter cannot cancel or move a drive yet. Until they can, a drive that is called off holds its
-  hexagon until 3 days after its date.
+- People who joined are not told when a drive is cancelled; they see it only on the map. Notifications are
+  not in the MVP, so the starter is asked to post in the WhatsApp group.
+- A drive cannot be moved. The starter cancels it and starts another, and people have to join again.
 - App stores require blocking and reporting of users' content, so step 5 needs more than the flag button.
